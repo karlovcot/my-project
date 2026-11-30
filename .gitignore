@@ -4,3 +4,4 @@
 venv/
 .env
 .uv/
+my_project.db
