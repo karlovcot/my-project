@@ -1,32 +1,45 @@
-from enum import StrEnum
-
-from sqlalchemy import ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column
-
-from my_project.db import Base
+from typing import Annotated
+from pydantic import BaseModel, EmailStr, StringConstraints
 
 
-class UserRole(StrEnum):
-    USER = "USER"
-    ADMIN = "ADMIN"
+class StatusResponse(BaseModel):
+    status: str
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    login: Mapped[str]
-    name: Mapped[str]
-    role: Mapped[UserRole]
-    email: Mapped[str]
-    password: Mapped[str]
+class UserCreate(BaseModel):
+    login: Annotated[str, StringConstraints(min_length=1)]
+    name: Annotated[str, StringConstraints(min_length=1)]
+    email: EmailStr
+    password: Annotated[str, StringConstraints(min_length=6, max_length=32)]
 
 
-class Pet(Base):
-    __tablename__ = "pets"
+class UserResponse(BaseModel):
+    name: str
+    email: str
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str]
-    species: Mapped[str]
-    age: Mapped[int]
-    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+class PetCreate(BaseModel):
+    name: str
+    species: str
+    age: int
+    owner_id: int
+
+
+class PetResponse(BaseModel):
+    id: int
+    name: str
+    species: str
+    age: int
+    owner_id: int
+
+
+class ArticleCreate(BaseModel):
+    title: Annotated[str, StringConstraints(min_length=1)]
+    content: Annotated[str, StringConstraints(min_length=1)]
+
+
+class ArticleResponse(BaseModel):
+    id: int
+    title: str
+    content: str
+    author_id: int

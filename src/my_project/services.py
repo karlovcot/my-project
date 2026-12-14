@@ -1,68 +1,113 @@
-from fastapi import HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Annotated
+from fastapi import APIRouter, Depends, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from my_project.schemas import (
+    ArticleCreate,
+    ArticleResponse,
+    PetCreate,
+    PetResponse,
+    StatusResponse,
+    UserCreate,
+    UserResponse,
+)
+from my_project.services import ArticleService, PetService, UserService
 
-from my_project.models import Pet, User, UserRole
-from my_project.repositories import PetRepository, UserRepository
-from my_project.schemas import PetCreate, UserCreate
-
-
-class UserService:
-    def __init__(self, user_repository: UserRepository):
-        self.__user_repository = user_repository
-
-    async def signup(self, user: UserCreate, session: AsyncSession) -> User:
-        if await self.__user_repository.get_by_email(user.email, session):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Email already exists")
-        if await self.__user_repository.get_by_login(user.login, session):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Login already exists")
-
-        all_users = await self.__user_repository.get_all(session)
-        role = UserRole.ADMIN if len(all_users) == 0 else UserRole.USER
-
-        model = User(
-            login=user.login,
-            name=user.name,
-            role=role,
-            email=user.email,
-            password=user.password,
-        )
-        await self.__user_repository.save(model, session)
-        return model
-
-    async def get_by_id(self, id: int, session: AsyncSession) -> User:
-        model = await self.__user_repository.get_by_id(id, session)
-        if model is None:
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND, detail="User was not found"
-            )
-        return model
-
-    async def get_all(self, session: AsyncSession) -> list[User]:
-        return await self.__user_repository.get_all(session)
+router = APIRouter()
 
 
-class PetService:
-    def __init__(self, pet_repository: PetRepository, user_repository: UserRepository):
-        self.__pet_repository = pet_repository
-        self.__user_repository = user_repository
+def get_user_service(request: Request) -> UserService:
+    return request.app.state.user_service
 
-    async def create(self, pet_data: PetCreate, session: AsyncSession) -> Pet:
-        owner = await self.__user_repository.get_by_id(pet_data.owner_id, session)
-        if owner is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Owner not found")
 
-        pet = Pet(
-            name=pet_data.name,
-            species=pet_data.species,
-            age=pet_data.age,
-            owner_id=pet_data.owner_id,
-        )
-        await self.__pet_repository.save(pet, session)
-        return pet
+def get_pet_service(request: Request) -> PetService:
+    return request.app.state.pet_service
 
-    async def get_all(self, session: AsyncSession) -> list[Pet]:
-        return await self.__pet_repository.get_all(session)
 
-    #ДЗ
-    async def get_by_species(self, species: str, session: AsyncSession) -> list[Pet]:
-        return await self.__pet_repository.get_by_species(species, session)
+def get_article_service(request: Request) -> ArticleService:
+    return request.app.state.article_service
+
+
+async def get_session(request: Request):
+    session: async_sessionmaker[AsyncSession] = request.app.state.session
+    async with session.begin() as sess:
+        yield sess
+
+
+type UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+type PetServiceDep = Annotated[PetService, Depends(get_pet_service)]
+type ArticleServiceDep = Annotated[ArticleService, Depends(get_article_service)]
+type SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+@router.get("/status")
+def get_status() -> StatusResponse:
+    return StatusResponse(status="ok")
+
+
+@router.post("/signup", status_code=status.HTTP_201_CREATED)
+async def signup(user: UserCreate, user_service: UserServiceDep, session: SessionDep):
+    await user_service.signup(user, session)
+
+
+@router.get("/users/{id}", response_model=UserResponse)
+async def get_user_by_id(id: int, user_service: UserServiceDep, session: SessionDep):
+    user = await user_service.get_by_id(id, session)
+    return UserResponse(name=user.name, email=user.email)
+
+
+@router.post("/pets", status_code=status.HTTP_201_CREATED, response_model=PetResponse)
+async def create_pet(pet: PetCreate, pet_service: PetServiceDep, session: SessionDep):
+    model = await pet_service.create(pet, session)
+    return PetResponse(
+        id=model.id, 
+        name=model.name, 
+        species=model.species, 
+        age=model.age, 
+        owner_id=model.owner_id
+    )
+
+
+@router.get("/pets", response_model=list[PetResponse])
+async def get_all_pets(pet_service: PetServiceDep, session: SessionDep):
+    pets = await pet_service.get_all(session)
+    return [
+        PetResponse(id=p.id, name=p.name, species=p.species, age=p.age, owner_id=p.owner_id) 
+        for p in pets
+    ]
+
+
+@router.get("/pets/search", response_model=list[PetResponse])
+async def search_pets_by_species(species: str, pet_service: PetServiceDep, session: SessionDep):
+    return await pet_service.get_by_species(species, session)
+
+
+@router.post("/users/{user_id}/articles", status_code=status.HTTP_201_CREATED)
+async def create_article(
+    user_id: int,
+    body: ArticleCreate,
+    service: ArticleServiceDep,
+    session: SessionDep,
+):
+    await service.create(user_id, body, session)
+
+
+@router.get("/users/{user_id}/articles", response_model=list[ArticleResponse])
+async def get_all_articles(
+    user_id: int,
+    article_service: ArticleServiceDep,
+    session: SessionDep,
+):
+    articles = await article_service.get_by_user(user_id, session)
+    return [
+        ArticleResponse(id=a.id, title=a.title, content=a.content, author_id=a.author_id)
+        for a in articles
+    ]
+
+
+@router.get("/users/{user_id}/pets", response_model=list[PetResponse])
+async def get_pets_by_user(
+    user_id: int,
+    pet_service: PetServiceDep,
+    session: SessionDep,
+):
+    return await pet_service.get_by_user(user_id, session)
