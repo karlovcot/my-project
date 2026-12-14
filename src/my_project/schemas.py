@@ -1,11 +1,8 @@
 from typing import Annotated
-
 from pydantic import BaseModel, EmailStr, StringConstraints
-
 
 class StatusResponse(BaseModel):
     status: str
-
 
 class UserCreate(BaseModel):
     login: Annotated[str, StringConstraints(min_length=1)]
@@ -13,18 +10,26 @@ class UserCreate(BaseModel):
     email: EmailStr
     password: Annotated[str, StringConstraints(min_length=6, max_length=32)]
 
-
 class UserResponse(BaseModel):
+    id: int
     name: str
     email: str
 
+class ArticleCreate(BaseModel):
+    title: Annotated[str, StringConstraints(min_length=1)]
+    content: Annotated[str, StringConstraints(min_length=1)]
+
+class ArticleResponse(BaseModel):
+    id: int
+    title: str
+    content: str
+    author_id: int
 
 class PetCreate(BaseModel):
-    name: str
-    species: str
+    name: Annotated[str, StringConstraints(min_length=1)]
+    species: Annotated[str, StringConstraints(min_length=1)]
     age: int
     owner_id: int
-
 
 class PetResponse(BaseModel):
     id: int

@@ -1,7 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from my_project.models import Pet, User
-
+from my_project.models import User, Pet
 
 class UserRepository:
     def __init__(self): ...
@@ -10,6 +9,11 @@ class UserRepository:
         session.add(user)
         await session.commit()
 
+    async def exists_by_id(self, id: int, session: AsyncSession) -> bool:
+        q = select(select(User).where(User.id == id).exists())
+        s = await session.execute(q)
+        return s.scalar_one()
+
     async def get_by_id(self, id: int, session: AsyncSession) -> User | None:
         return await session.get(User, id)
 
@@ -17,22 +21,6 @@ class UserRepository:
         q = select(User).order_by(User.id)
         s = await session.execute(q)
         return list(s.scalars().all())
-
-    async def get_by_email(self, email: str, session: AsyncSession) -> User | None:
-        q = select(User).where(User.email == email)
-        s = await session.execute(q)
-        return s.scalars().first()
-
-    async def get_by_login(self, login: str, session: AsyncSession) -> User | None:
-        q = select(User).where(User.login == login)
-        s = await session.execute(q)
-        return s.scalars().first()
-
-    async def exists_by_id(self, id: int, session: AsyncSession) -> bool:
-        q = select(select(User).where(User.id == id).exists())
-        s = await session.execute(q)
-        return s.scalar_one()
-
 
 class PetRepository:
     def __init__(self): ...
@@ -48,9 +36,9 @@ class PetRepository:
         q = select(Pet).order_by(Pet.id)
         s = await session.execute(q)
         return list(s.scalars().all())
-
+        
     async def get_by_species(self, species: str, session: AsyncSession) -> list[Pet]:
-        q = select(Pet).where(Pet.species.ilike(f"%{species}%")).order_by(Pet.id)
+        q = select(Pet).where(Pet.species.ilike(f"%{species}%"))
         s = await session.execute(q)
         return list(s.scalars().all())
 

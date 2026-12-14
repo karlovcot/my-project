@@ -1,45 +1,39 @@
-from typing import Annotated
-from pydantic import BaseModel, EmailStr, StringConstraints
+from enum import StrEnum
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from my_project.db import Base
 
+class UserRole(StrEnum):
+    USER = "USER"
+    ADMIN = "ADMIN"
 
-class StatusResponse(BaseModel):
-    status: str
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    login: Mapped[str]
+    name: Mapped[str]
+    role: Mapped[UserRole]
+    email: Mapped[str]
+    password: Mapped[str]
+    
+    articles: Mapped[list["Article"]] = relationship(back_populates="author")
+    pets: Mapped[list["Pet"]] = relationship(back_populates="owner")
 
+class Article(Base):
+    __tablename__ = "articles"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    content: Mapped[str]
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    
+    author: Mapped["User"] = relationship(back_populates="articles")
 
-class UserCreate(BaseModel):
-    login: Annotated[str, StringConstraints(min_length=1)]
-    name: Annotated[str, StringConstraints(min_length=1)]
-    email: EmailStr
-    password: Annotated[str, StringConstraints(min_length=6, max_length=32)]
-
-
-class UserResponse(BaseModel):
-    name: str
-    email: str
-
-
-class PetCreate(BaseModel):
-    name: str
-    species: str
-    age: int
-    owner_id: int
-
-
-class PetResponse(BaseModel):
-    id: int
-    name: str
-    species: str
-    age: int
-    owner_id: int
-
-
-class ArticleCreate(BaseModel):
-    title: Annotated[str, StringConstraints(min_length=1)]
-    content: Annotated[str, StringConstraints(min_length=1)]
-
-
-class ArticleResponse(BaseModel):
-    id: int
-    title: str
-    content: str
-    author_id: int
+class Pet(Base):
+    __tablename__ = "pets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    species: Mapped[str]
+    age: Mapped[int]
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    
+    owner: Mapped["User"] = relationship(back_populates="pets")
